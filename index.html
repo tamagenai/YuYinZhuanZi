@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>Web Speech API自由说中文 (带拼音)</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        padding: 1em;
+      }
+      h2, h3 {
+        font-size: 200%;
+      }
+      h2 {
+        color: rgb(0, 128, 122);
+        margin-top: 0.5em;
+        margin-bottom: 0.5em;
+      }
+      h3 {
+        margin-top: 1em;
+      }
+      button {
+        font-size: 20px;
+        padding: 5px 10px;
+        margin-right: 10px;
+      }
+      #show_progress {
+        width: 90%;
+        font-size: 18px;
+        color: #888;
+      }
+      #show_result div {
+        border-bottom: 1px solid #eee;
+        padding: 12px 8px;
+        line-height: 2.5;
+      }
+      ruby {
+        font-size: 28px;
+        margin: 0 2px;
+      }
+      rt {
+        font-size: 14px;
+        color: #555;
+        font-family: sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>☞[start]押して発音すると簡体字とピンインに変換</h2>
+    <h2>終了する時[stop]を押す</h2>
+    <button id="start_btn">start</button>
+    <button id="stop_btn" disabled>stop</button>
+    <br><br>
+    <small id="status"></small>
+    <h3>Recognition Progress</h3>
+    <textarea id="show_progress" cols="100" rows="1" readonly></textarea>        
+    <h3>Final Result (with Pinyin)</h3>
+    <div id="show_result"></div>
+</body>
+<!-- pinyin-proライブラリをCDNから読み込む -->
+<script src="https://cdn.jsdelivr.net/npm/pinyin-pro/dist/pinyin-pro.min.js"></script>
+
+<script>
+// ===== 変更点1: DOMの準備ができてからスクリプトを実行する =====
+window.addEventListener('DOMContentLoaded', () => {
+  // Ensure browser compatibility for the SpeechRecognition API
+  window.SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const recognition = new SpeechRecognition();
+
+  // Web Speech API Configuration
+  recognition.lang = 'zh-CN';
+  recognition.interimResults = true;
+  recognition.continuous = true;
+
+  // Get DOM elements
+  const start_btn = document.getElementById('start_btn');
+  const stop_btn = document.getElementById('stop_btn');
+  const show_progress = document.getElementById('show_progress');
+  const show_result = document.getElementById('show_result');
+  const status = document.getElementById('status');
+
+  recognition.onsoundstart = function(){
+    status.innerHTML = "Recognizing...";
+  };
+  recognition.onnomatch = function(){
+    status.innerHTML = "Could not recognize, please try again.";
+  };
+  recognition.onerror= function(event){
+    status.innerHTML = "Error: " + event.error;
+  };
+  recognition.onsoundend = function(){
+    status.innerHTML = "Stopped listening.";
+  };
+
+  start_btn.addEventListener('click' , function() {
+      recognition.start();
+      this.disabled = true;
+      stop_btn.disabled = false;
+      status.innerHTML = "Listening...";
+  });
+
+  stop_btn.addEventListener('click' , function() {
+      recognition.stop();
+      this.disabled = true;
+      start_btn.disabled = false;
+      show_progress.value = '';
+      status.innerHTML = "Recognition stopped by user.";
+  });
+
+  recognition.onresult = function(event){
+      for (let i = event.resultIndex; i < event.results.length; ++i) {
+        if (event.results[i].isFinal) {
+          
+          const kanjiText = event.results[i][0].transcript;
+          let resultHtml = '';
+
+          // ===== 変更点2: ピンイン変換処理をtry...catchで囲む =====
+          try {
+            // pinyin-proが正常に読み込めている場合
+            const pinyinArray = pinyinPro.pinyin(kanjiText, { type: 'array', toneType: 'symbol' });
+            
+            let rubyHtml = '';
+            for (let j = 0; j < kanjiText.length; j++) {
+                const char = kanjiText[j];
+                const pinyin = pinyinArray[j];
+
+                // 句読点など、ピンインがない文字はそのまま表示
+                if (char === pinyin) {
+                    rubyHtml += char;
+                } else {
+                    rubyHtml += `<ruby>${char}<rt>${pinyin}</rt></ruby>`;
+                }
+            }
+            resultHtml = rubyHtml;
+
+          } catch (e) {
+            // pinyin-proが読み込めなかったり、エラーが発生した場合は、漢字だけ表示する
+            console.error("Pinyin conversion failed:", e);
+            resultHtml = kanjiText;
+          }
+          
+          // 生成したHTMLを結果表示エリアに追加
+          show_result.innerHTML += `<div>${resultHtml}</div>`;
+          // =======================================================
+          
+          show_progress.value = '';
+        } else {
+          show_progress.value = event.results[i][0].transcript;
+        }
+      }
+  }
+}); // ===== 変更点1: DOMContentLoadedの閉じカッコ =====
+</script>
+</html>
